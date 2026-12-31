@@ -30,11 +30,8 @@
 package com.microfocus.octane.plugins.configuration.v2;
 
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.microfocus.octane.plugins.configuration.LocationParts;
-import com.microfocus.octane.plugins.configuration.OctaneRestManager;
-import com.microfocus.octane.plugins.rest.RestConnector;
 
 import java.util.Objects;
 
@@ -47,9 +44,6 @@ public class SpaceConfigurationV2 {
     private String clientId;
     private String clientSecret;
     private String id;
-
-    @JsonIgnore
-    private RestConnector restConnector;
 
     public String getLocation() {
         return location;
@@ -103,18 +97,6 @@ public class SpaceConfigurationV2 {
     public SpaceConfigurationV2 setName(String name) {
         this.name = name;
         return this;
-    }
-
-    @JsonIgnore
-    public RestConnector getRestConnector() {
-        if (restConnector == null) {
-            restConnector = OctaneRestManager.getRestConnector(getLocationParts().getBaseUrl(), getClientId(), getClientSecret());
-        }
-        return restConnector;
-    }
-
-    public void clearRestConnector() {
-        restConnector = null;
     }
 
     @Override

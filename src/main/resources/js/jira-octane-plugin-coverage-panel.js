@@ -254,6 +254,10 @@ function renderCoverageData(data, issueId, workspaceKey) {
         jQuery("#octane-no-valid-configuration-section").removeClass("hidden");
     } else if (data.status === 'exceedsMaxTotalCount') {
         jQuery("#octane-exceeds-max-total-count-section").removeClass("hidden");
+    } else if (data.status === 'octaneAccessError') {
+        // rendered as text, never as HTML
+        jQuery("#octane-access-error-message").text(data.errorMessage);
+        jQuery("#octane-access-error-section").removeClass("hidden");
     } else if (data.status === 'hasData') {
         jQuery("#octane-entity-section").removeClass("hidden");
 
@@ -322,6 +326,7 @@ function hideAllSections() {
     jQuery("#octane-no-data-section").addClass('hidden');
     jQuery("#octane-no-valid-configuration-section").addClass('hidden');
     jQuery("#octane-exceeds-max-total-count-section").addClass('hidden');
+    jQuery("#octane-access-error-section").addClass('hidden');
     jQuery("#octane-error-section").addClass('hidden');
 }
 

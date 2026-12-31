@@ -239,15 +239,24 @@ public class ConfigurationUtil {
             String msg = parseExceptionMessage(e, spaceConfig);
             throw new IllegalArgumentException(msg);
         } catch (IllegalArgumentException e) {
+            Optional<String> accessError = OctaneAccessErrors.userMessage(e);
+            if (accessError.isPresent()) {
+                throw new IllegalArgumentException("Test connection failed: " + accessError.get());
+            }
             throw new IllegalArgumentException("Test connection failed: " + e.getMessage()); //rethrow IllegalArgumentExceptions, so it can catch the Runtime ones
         } catch (RuntimeException e) {
-            throw new IllegalArgumentException("Test connection failed: Error occurred while trying to test the connection. Please check the host." + e.getMessage());
+            throw new IllegalArgumentException("Test connection failed: Error occurred while trying to test the connection. Please check the host. " + e.getMessage());
         } catch (Exception e) {
             throw new IllegalArgumentException("Test connection failed: " + e.getMessage());
         }
     }
 
     public static String parseExceptionMessage(RestStatusException e, SpaceConfiguration spaceConfig) {
+        Optional<String> accessError = OctaneAccessErrors.userMessage(e);
+        if (accessError.isPresent()) {
+            return "Test connection failed: " + accessError.get();
+        }
+
         if (e.getStatus() == 404 && e.getMessage().contains("SharedSpaceNotFoundException")) {
             return String.format("Space id '%d' does not exist", spaceConfig.getLocationParts().getSpaceId());
         } else if (e.getStatus() == 401 && e.getMessage().contains("Not Authenticated")) {

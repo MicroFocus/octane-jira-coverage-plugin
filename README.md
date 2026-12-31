@@ -15,7 +15,35 @@ in JIRA, and QA in Core Software Delivery Platform.
 The plugin is for JIRA on-premises versions 8.x and 9.x.
 
 Supported Core Software Delivery Platform versions: CP10 and later.
- 
+We strongly recommend upgrading Core Software Delivery Platform to version 27.1.30 or later (see [Client type and licensing](#client-type-and-licensing)).
+
+## Client type and licensing:
+The plugin identifies itself to Core Software Delivery Platform with a client type (the `HPECLIENTTYPE` request header).
+Starting with plugin version 27.1.1, the client type is `JIRA_PLUGIN_CLIENT`, so Core Software Delivery Platform treats the plugin
+as a licensed integration. The client type is chosen per space configuration, from the version of Core Software Delivery Platform
+(read without signing in, so it is known before the first authenticated call):
+
+| Core Software Delivery Platform version | Client type sent by plugin 27.1.1 and later |
+|---|---|
+| 27.1.30 and later | `JIRA_PLUGIN_CLIENT` |
+| Earlier than 27.1.30 | `HPE_CI_CLIENT` (as in previous plugin versions) |
+
+Requirements and behavior:
+* With `JIRA_PLUGIN_CLIENT`, the client ID and client secret in the space configuration must belong to a **3rd-party Integration API key
+with a license type**. The key consumes a Core Software Delivery Platform license.
+* A **Basic Integration API key** is rejected by Core Software Delivery Platform (403, `business_error.basic_integration_request_not_allowed`). 
+A 3rd-party API key without a license type is rejected too (“No license type is assigned to the 3rd party API key”). 
+The plugin shows these errors in Test Connection, in the workspace dialog and in the coverage widget, and never switches to another client type by itself.
+* Plugin versions earlier than 27.1.1 are not changed: they keep sending `HPE_CI_CLIENT` to every Core Software Delivery Platform version.
+Upgrade the plugin to 27.1.1 or later, together with Core Software Delivery Platform, to use the licensed client type.
+* Plugin 27.1.1 and later on Core Software Delivery Platform earlier than 27.1.30 sends `HPE_CI_CLIENT`. 
+Upgrade Core Software Delivery Platform to 27.1.30 or later to use the licensed client type.
+* If the version of Core Software Delivery Platform cannot be read, the plugin reports a connection error. It does not fall back to another client type.
+
+### Fallback to the previous client type
+If there is a problem with the new client type, contact Support. Support can make the plugin send `HPE_CI_CLIENT` again,
+without a new plugin release.
+
 ## Configuration:
 The plugin configuration is for one Core Software Delivery Platform space. You can configure multiple workspaces in this space.
 

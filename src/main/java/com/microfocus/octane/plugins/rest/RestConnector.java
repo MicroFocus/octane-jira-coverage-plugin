@@ -32,6 +32,7 @@ package com.microfocus.octane.plugins.rest;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.base.Charsets;
+import com.microfocus.octane.plugins.configuration.OctaneClientType;
 import com.microfocus.octane.plugins.configuration.PluginConstants;
 import org.apache.commons.lang.StringUtils;
 import org.apache.http.HttpStatus;
@@ -78,6 +79,12 @@ public class RestConnector {
     private String baseUrl;
     private String user;
     private String password;
+    // Sent (HPECLIENTTYPE header) on every request of this connector: sign-in, re-sign-in and all the calls.
+    // Octane checks it once, when the license session is created, so a connector must keep its client type.
+    private volatile OctaneClientType clientType;
+    // An anonymous connector never sends or stores cookies and never signs in (e.g. to read the Octane version
+    // without creating an Octane session).
+    private boolean anonymous;
     private ProxyConfiguration proxyConfiguration;
     private SSLContext sslContext;
     private static final Logger log = LoggerFactory.getLogger(RestConnector.class);
@@ -87,6 +94,25 @@ public class RestConnector {
     private String discoveryUrl;
     private String oidcClientId;
     private String oidcClientSecret;
+
+    /**
+     * Creates a connector for calls that don't need (and must not create) an Octane session. It uses the same
+     * proxy and SSL settings as the authenticated connectors.
+     */
+    public static RestConnector createAnonymous(String baseUrl) {
+        RestConnector restConnector = new RestConnector();
+        restConnector.anonymous = true;
+        restConnector.setBaseUrl(baseUrl);
+        return restConnector;
+    }
+
+    public OctaneClientType getClientType() {
+        return clientType;
+    }
+
+    public void setClientType(OctaneClientType clientType) {
+        this.clientType = clientType;
+    }
 
     public boolean login() {
         boolean ret = false;
@@ -227,7 +253,7 @@ public class RestConnector {
                 setSSLSocketFactory((HttpsURLConnection) con);
             }
             con.setRequestMethod(type);
-            String cookieString = getCookieString();
+            String cookieString = anonymous ? null : getCookieString();
 
             prepareHttpRequest(con, headers, data, cookieString);
 
@@ -237,7 +263,9 @@ public class RestConnector {
             String msg = String.format("%s %s:%s , total time %s ms", ret.getStatusCode(), type, fullUrl, end - start);
             log.info(msg);
 
-            updateCookies(ret);
+            if (!anonymous) {
+                updateCookies(ret);
+            }
 
             if (ret.getStatusCode() != HttpStatus.SC_OK && ret.getStatusCode() != HttpStatus.SC_CREATED && ret.getStatusCode() != HttpStatus.SC_ACCEPTED) {
                 throw new RestStatusException(ret);
@@ -247,7 +275,7 @@ public class RestConnector {
         } catch (RestStatusException e) {
             if ((e.getResponse().getStatusCode() == HttpStatus.SC_UNAUTHORIZED) ||
                     (e.getResponse().getStatusCode() == 0 && e.getResponse().getResponseData().equals("Error writing to server"))) {
-                if (!relogin) {
+                if (!relogin && !anonymous) {
                     if (reauthenticate(e, authGenerationAtSend)) {
                         return doHttp(type, url, queryParams, data, headers, true);
                     }
@@ -319,6 +347,11 @@ public class RestConnector {
         //attach cookie information if such exists
         if ((cookieString != null) && !cookieString.isEmpty() && !hasCRLF(cookieString)) {
             con.setRequestProperty("Cookie", cookieString);
+        }
+
+        OctaneClientType requestClientType = clientType;
+        if (requestClientType != null) {
+            con.setRequestProperty(OCTANE_CLIENT_TYPE_HEADER, requestClientType.getHeaderValue());
         }
 
         //send data from headers
@@ -526,7 +559,11 @@ public class RestConnector {
         form.put(OIDC_PARAM_SUBJECT_TOKEN_TYPE, OIDC_SUBJECT_TOKEN_TYPE);
         form.put(OIDC_PARAM_SUBJECT_TOKEN, idpAccessToken);
 
-        String response = httpPostFormAbsolute(url, form, oidcClientId, oidcClientSecret);
+        Map<String, String> octaneHeaders = new HashMap<>();
+        if (clientType != null) {
+            octaneHeaders.put(OCTANE_CLIENT_TYPE_HEADER, clientType.getHeaderValue());
+        }
+        String response = httpPostFormAbsolute(url, form, oidcClientId, oidcClientSecret, octaneHeaders);
 
         return extractAccessToken(response, "Octane did not return access_token");
     }
@@ -550,13 +587,14 @@ public class RestConnector {
     }
 
     private String httpPostFormAbsolute(String url, Map<String, String> form) throws IOException {
-        return httpPostFormAbsolute(url, form, null, null);
+        return httpPostFormAbsolute(url, form, null, null, Collections.emptyMap());
     }
 
-    private String httpPostFormAbsolute(String url, Map<String, String> form, String clientId, String clientSecret) throws IOException {
+    private String httpPostFormAbsolute(String url, Map<String, String> form, String clientId, String clientSecret, Map<String, String> headers) throws IOException {
         HttpURLConnection con = openConnectionForAbsoluteUrl(url, "POST");
         con.setDoOutput(true);
         con.setRequestProperty(HEADER_CONTENT_TYPE, OIDC_CONTENT_TYPE_FORM);
+        headers.forEach(con::setRequestProperty);
 
         if (clientId != null && clientSecret != null) {
             String basicAuth = Base64.getEncoder().encodeToString((clientId + ":" + clientSecret).getBytes(Charsets.UTF_8));
