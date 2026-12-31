@@ -121,7 +121,7 @@ public class OctaneEntityTypeDescriptor {
     }
 
     public String buildTestTabEntityUrl(SpaceConfiguration sc, long workspaceId, String entityId, String subtype) {
-        VersionEntity versionEntity = OctaneRestManager.getOctaneServerVersion(sc);
+        VersionEntity versionEntity = OctaneRestManager.getOctaneServerVersionUncached(sc);
         OctaneServerVersion octaneServerVersion = new OctaneServerVersion(versionEntity.getVersion());
 
         if (("defect").equals(subtype) && octaneServerVersion.isLessThan(new OctaneServerVersion(PluginConstants.GUNSNROSES_PUSH2))) {

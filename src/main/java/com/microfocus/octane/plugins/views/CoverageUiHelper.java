@@ -31,10 +31,8 @@ package com.microfocus.octane.plugins.views;
 
 import com.atlassian.jira.component.ComponentAccessor;
 import com.atlassian.jira.user.ApplicationUser;
-import com.google.common.cache.CacheBuilder;
-import com.google.common.cache.CacheLoader;
-import com.google.common.cache.LoadingCache;
 import com.microfocus.octane.plugins.configuration.ConfigurationManager;
+import com.microfocus.octane.plugins.configuration.OctaneAccessErrors;
 import com.microfocus.octane.plugins.configuration.OctaneRestManager;
 import com.microfocus.octane.plugins.configuration.OctaneServerVersion;
 import com.microfocus.octane.plugins.configuration.VersionEntity;
@@ -51,15 +49,12 @@ import com.microfocus.octane.plugins.rest.entities.groups.GroupEntity;
 import com.microfocus.octane.plugins.rest.entities.groups.GroupEntityCollection;
 import com.microfocus.octane.plugins.rest.query.InQueryPhrase;
 import com.microfocus.octane.plugins.rest.query.QueryPhrase;
-import jakarta.validation.constraints.NotNull;
 import org.apache.commons.lang.exception.ExceptionUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.text.NumberFormat;
 import java.util.*;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -67,16 +62,6 @@ import static com.microfocus.octane.plugins.configuration.PluginConstants.FUGEES
 import static com.microfocus.octane.plugins.configuration.PluginConstants.WORK_ITEM;
 
 public class CoverageUiHelper {
-
-    private static LoadingCache<SpaceConfiguration, VersionEntity> versionCache = CacheBuilder
-            .newBuilder()
-            .expireAfterWrite(30, TimeUnit.MINUTES)
-            .build((new CacheLoader<SpaceConfiguration, VersionEntity>() {
-                @Override
-                public VersionEntity load(@NotNull SpaceConfiguration sc) {
-                    return OctaneRestManager.getOctaneServerVersion(sc);
-                }
-            }));
 
     private static Map<String, TestStatusDescriptor> testStatusDescriptorsByLogicalName = new HashMap<>();
     public static Map<String, TestStatusDescriptor> testStatusDescriptorsByTestCoverageKey = new HashMap<>();
@@ -137,12 +122,7 @@ public class CoverageUiHelper {
     private static List<MapBasedObject> getCoverageGroups(SpaceConfiguration sc, OctaneEntity octaneEntity, OctaneEntityTypeDescriptor typeDescriptor, long workspaceId) {
 
         boolean isWorkItemEntity = octaneEntity.getType().equals(WORK_ITEM);
-        VersionEntity versionEntity;
-        try {
-            versionEntity = versionCache.get(sc);
-        } catch (ExecutionException e) {
-            throw new RuntimeException("Failed to get the version for space config " + sc, e);
-        }
+        VersionEntity versionEntity = OctaneRestManager.getOctaneServerVersion(sc);
 
         OctaneServerVersion octaneServerVersion = new OctaneServerVersion(versionEntity.getVersion());
 
@@ -340,7 +320,12 @@ public class CoverageUiHelper {
                 contextMap.put("status", "noData");
             }
         } catch (RestStatusException e) {
-            if (e.getResponse().getStatusCode() == 401) {
+            Optional<String> accessError = OctaneAccessErrors.userMessage(e);
+            if (accessError.isPresent()) {
+                contextMap.put("status", "octaneAccessError");
+                contextMap.put("errorMessage", accessError.get());
+                log.warn(String.format("Octane rejected the plugin client type: %s (status %s, error code %s)", accessError.get(), e.getResponse().getStatusCode(), e.getErrorCode()));
+            } else if (e.getResponse().getStatusCode() == 401) {
                 //credentials issue
             } else if (e.getResponse().getStatusCode() == 400 && EXCEEDS_MAX_TOTAL_COUNT.equals(e.getErrorCode())) {
                 contextMap.put("status", "exceedsMaxTotalCount");
@@ -351,6 +336,12 @@ public class CoverageUiHelper {
             }
             debugMap.put("error", String.format("RestStatusException %s, Error : %s ", e.getResponse().getStatusCode(), e.getMessage()));
         } catch (Exception e) {
+            Optional<String> accessError = OctaneAccessErrors.userMessage(e);
+            if (accessError.isPresent()) {
+                // the error was received while signing in, it is wrapped
+                contextMap.put("status", "octaneAccessError");
+                contextMap.put("errorMessage", accessError.get());
+            }
             log.error(String.format("Failed to fill ContextMap (%s) : %s", e.getClass().getName(), e.getMessage()));
 
             String stackTrace = ExceptionUtils.getStackTrace(e);

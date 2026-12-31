@@ -153,7 +153,14 @@ public class ConfigResource {
         }
 
         SpaceConfiguration sc = ConfigurationManager.getInstance().getSpaceConfigurationById(spaceConfigurationId, true).get();
-        List<Set<String>> types = workspaceIdsList.stream().map(wsId -> OctaneRestManager.getSupportedOctaneTypes(sc, wsId, udfName)).collect(Collectors.toList());
+        List<Set<String>> types;
+        try {
+            types = workspaceIdsList.stream()
+                    .map(wsId -> OctaneRestManager.getSupportedOctaneTypes(sc, wsId, udfName))
+                        .collect(Collectors.toList());
+        } catch (RuntimeException e) {
+            return toAccessErrorResponseOrRethrow(e);
+        }
 
         Set<String> commonEntityTypes = ConfigurationUtil.retainAllSets(types);
 
@@ -179,7 +186,14 @@ public class ConfigResource {
         }
 
         SpaceConfiguration sc = ConfigurationManager.getInstance().getSpaceConfigurationById(spaceConfigurationId, true).get();
-        List<Set<String>> allPossibleUdfs = workspaceIdsList.stream().map(wsId -> OctaneRestManager.getPossibleJiraFields(sc, wsId)).collect(Collectors.toList());
+        List<Set<String>> allPossibleUdfs;
+        try {
+            allPossibleUdfs = workspaceIdsList.stream()
+                    .map(wsId -> OctaneRestManager.getPossibleJiraFields(sc, wsId))
+                    .collect(Collectors.toList());
+        } catch (RuntimeException e) {
+            return toAccessErrorResponseOrRethrow(e);
+        }
 
         Set<String> commonPossibleUdfNames = ConfigurationUtil.retainAllSets(allPossibleUdfs);
 
@@ -447,6 +461,15 @@ public class ConfigResource {
         } catch (Exception e) {
             return Response.status(Response.Status.CONFLICT).entity(e.getMessage()).build();
         }
+    }
+
+    // the licensed-integration errors (Basic Integration key, no license type) get a clear message, other errors are not handled here
+    private static Response toAccessErrorResponseOrRethrow(RuntimeException e) {
+        Optional<String> accessError = OctaneAccessErrors.userMessage(e);
+        if (accessError.isPresent()) {
+            return Response.status(Status.CONFLICT).entity(accessError.get()).build();
+        }
+        throw e;
     }
 
     private boolean doesWorkspaceConfigurationAlreadyExists(WorkspaceConfiguration wscToBeAdded) {

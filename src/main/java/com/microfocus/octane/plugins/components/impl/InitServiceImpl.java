@@ -31,9 +31,11 @@ package com.microfocus.octane.plugins.components.impl;
 import com.atlassian.jira.cluster.ClusterMessagingService;
 import com.atlassian.plugin.spring.scanner.annotation.export.ExportAsService;
 import com.atlassian.plugin.spring.scanner.annotation.imports.ComponentImport;
+import com.atlassian.sal.api.features.DarkFeatureManager;
 import com.atlassian.sal.api.pluginsettings.PluginSettingsFactory;
 import com.microfocus.octane.plugins.components.api.InitService;
 import com.microfocus.octane.plugins.configuration.ConfigurationManager;
+import com.microfocus.octane.plugins.configuration.LegacyClientTypeSwitch;
 
 import jakarta.inject.Inject;
 import jakarta.inject.Named;
@@ -47,9 +49,11 @@ public class InitServiceImpl implements InitService {
     ClusterMessagingService clusterMessagingService;
 
     @Inject
-    public InitServiceImpl(@ComponentImport final PluginSettingsFactory pluginSettingsFactory,@ComponentImport ClusterMessagingService clusterMessagingService) {
+    public InitServiceImpl(@ComponentImport final PluginSettingsFactory pluginSettingsFactory, @ComponentImport ClusterMessagingService clusterMessagingService,
+                           @ComponentImport DarkFeatureManager darkFeatureManager) {
         this.pluginSettingsFactory = pluginSettingsFactory;
         ConfigurationManager.getInstance().init(pluginSettingsFactory, clusterMessagingService);
+        LegacyClientTypeSwitch.init(darkFeatureManager);
     }
 
 }

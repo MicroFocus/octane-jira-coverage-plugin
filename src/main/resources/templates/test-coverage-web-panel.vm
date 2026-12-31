@@ -60,6 +60,9 @@
     <div id="octane-exceeds-max-total-count-section" class="hidden" style="margin-top: 10px">
         <div>There are too many results to display (>2000). Please refine your filters.</div>
     </div>
+    <div id="octane-access-error-section" class="hidden" style="margin-top: 10px">
+        <div id="octane-access-error-message"></div>
+    </div>
     <div id="octane-error-section" class="hidden" style="margin-top: 10px">
         <div>Could not load data from Core Software Delivery Platform. Use the refresh button to try again.</div>
     </div>

@@ -54,6 +54,14 @@ public class PluginConstants {
     public static final String SEPARATOR = ".";
     public static final String FUGEES_VERSION = "15.1.90";
     public static final String GUNSNROSES_PUSH2 = "16.0.16";
+    // First Octane version that knows the JIRA_PLUGIN_CLIENT client type (3-part version, the build number is ignored).
+    public static final String JIRA_PLUGIN_CLIENT_VERSION = "27.1.30";
+
+    // Octane client type
+    public static final String OCTANE_CLIENT_TYPE_HEADER = "HPECLIENTTYPE";
+    // Hidden fallback switch (SAL dark feature, deliberately NOT part of the admin UI / AdminParameterCatalog):
+    // when enabled, the plugin keeps sending HPE_CI_CLIENT to any Octane version.
+    public static final String LEGACY_CLIENT_TYPE_DARK_FEATURE = "com.microfocus.octane.plugins.legacyClientType";
 
     // OIDC Constants
     public static final String OIDC_GRANT_TYPE_CLIENT_CREDENTIALS = "client_credentials";

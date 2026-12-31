@@ -33,13 +33,19 @@ package com.microfocus.octane.plugins.configuration.v3;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.microfocus.octane.plugins.configuration.LocationParts;
-import com.microfocus.octane.plugins.rest.RestConnector;
+import com.microfocus.octane.plugins.configuration.OctaneClientType;
+import com.microfocus.octane.plugins.configuration.OctaneClientTypeResolver;
 import com.microfocus.octane.plugins.configuration.OctaneRestManager;
+import com.microfocus.octane.plugins.rest.RestConnector;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.Objects;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class SpaceConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(SpaceConfiguration.class);
 
     private String name;
     private String location;
@@ -54,6 +60,10 @@ public class SpaceConfiguration {
 
     @JsonIgnore
     private volatile RestConnector restConnector;
+
+    // the last logged client type decision of this space, so that a decision is logged only when it changes
+    @JsonIgnore
+    private volatile OctaneClientTypeResolver.Decision loggedClientTypeDecision;
 
     public SpaceConfiguration() {
     }
@@ -161,21 +171,35 @@ public class SpaceConfiguration {
     }
 
     /**
-     * Returns the connector of this space, creating (and authenticating) it only once.
+     * Returns the connector of this space, creating (and authenticating) it only once per client type.
      * The connector keeps the Octane session cookie / OIDC access token, so it must be reused:
      * a new connector per call means a new sign-in (or, with OIDC, an unauthenticated request
      * rejected with 401 + a token exchange + the retried request) for every single Octane call.
      * It is dropped by clearRestConnector() when the configuration (e.g. proxy) changes, and the
      * whole SpaceConfiguration is replaced when the space itself is edited.
+     * <p>
+     * The client type (see OctaneClientTypeResolver) is resolved here, on every call, before anything is sent
+     * to Octane with this space's credentials: Octane checks it only when its license session is created, so a
+     * connector (= session) is bound to the client type it was created with. If the resolved client type changes
+     * (the legacy switch was toggled, Octane was upgraded past the cutoff and the cached version was refreshed),
+     * the connector is dropped and a new one, with a new session, is created.
+     * If the client type cannot be resolved (the Octane version cannot be read), the failure is propagated.
      */
     @JsonIgnore
     public RestConnector getRestConnector() {
+        OctaneClientTypeResolver.Decision decision = OctaneClientTypeResolver.resolve(this);
+        logClientTypeDecisionIfChanged(decision);
+
         RestConnector rc = restConnector;
-        if (rc == null) {
+        if (rc == null || rc.getClientType() != decision.getClientType()) {
             synchronized (this) {
                 rc = restConnector;
+                if (rc != null && rc.getClientType() != decision.getClientType()) {
+                    clearRestConnector();
+                    rc = null;
+                }
                 if (rc == null) {
-                    rc = createRestConnector();
+                    rc = createRestConnector(decision.getClientType());
                     restConnector = rc;
                 }
             }
@@ -183,17 +207,25 @@ public class SpaceConfiguration {
         return rc;
     }
 
-    private RestConnector createRestConnector() {
+    private void logClientTypeDecisionIfChanged(OctaneClientTypeResolver.Decision decision) {
+        if (!decision.isSameAs(loggedClientTypeDecision)) {
+            loggedClientTypeDecision = decision;
+            log.info("Octane client type for space '{}' ({}): {}, because {}", name, getLocationParts().getBaseUrl(), decision.getClientType(), decision.describe());
+        }
+    }
+
+    private RestConnector createRestConnector(OctaneClientType clientType) {
         if (Boolean.TRUE.equals(getOidcEnabled())) {
             // the access token is obtained lazily, on the first 401 (see RestConnector)
             RestConnector rc = new RestConnector();
             rc.setBaseUrl(getLocationParts().getBaseUrl());
             rc.setCredentials(getClientId(), getClientSecret());
+            rc.setClientType(clientType);
             rc.setOidcConfiguration(getDiscoveryUrl(), getOidcClientId(), getOidcClientSecret(), getOidcEnabled());
             return rc;
         }
         // signs in immediately; throws (and nothing is cached) if the sign-in fails
-        return OctaneRestManager.getRestConnector(getLocationParts().getBaseUrl(), getClientId(), getClientSecret());
+        return OctaneRestManager.getRestConnector(getLocationParts().getBaseUrl(), getClientId(), getClientSecret(), clientType);
     }
 
     public void clearRestConnector() {
